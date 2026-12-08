@@ -16,11 +16,11 @@ const pub=(p,full)=>({id:p.id,name:p.name,balance:p.balance,playing:!!p.game,cur
 function snapshot(t){
   const out={feed:S.feed.slice(-20).reverse()};
   if(admins.has(t)){out.admin=true;out.players=Object.values(S.players).map(p=>pub(p,true));return out}
-  const p=byToken(t);if(!p)return null;
+  const p=byToken(t);if(!p)return null;rcheck(p);
   out.players=Object.values(S.players).map(p=>pub(p));
   out.me={id:p.id,name:p.name,balance:p.balance,
     game:p.game?{bet:p.game.bet,m:p.game.m,open:p.game.open,cur:r2(p.game.bet*mult(p.game.open.length,p.game.m)),mult:mult(p.game.open.length,p.game.m),next:mult(p.game.open.length+1,p.game.m)}:null,
-    last:p.last||null};
+    last:p.last||null,...extra(p)};
   return out;
 }
 function finish(p,won){
@@ -34,6 +34,39 @@ function finish(p,won){
   if(S.feed.length>100)S.feed=S.feed.slice(-100);
   p.game=null;save();
 }
+
+// ===== доп. игры =====
+const rnd=Math.random;
+const feedAdd=(p,o)=>{S.feed.push({t:Date.now(),name:p.name,...o});if(S.feed.length>100)S.feed=S.feed.slice(-100)};
+const rm=ms=>Math.exp(0.00007*ms);
+function rpay(p,x,won){const r=p.rocket,payout=won?r2(r.bet*x):0;p.balance=r2(p.balance+payout);
+  p.rlast={bet:r.bet,x:r2(x),c:r2(r.c),won,payout};feedAdd(p,{bet:r.bet,game:'🚀 x'+r2(x),won,win:payout});p.rocket=null;save()}
+function rcheck(p){const r=p.rocket;if(!r)return;const m=rm(Date.now()-r.t0);
+  if(r.auto>1&&r.auto<r.c&&m>=r.auto)rpay(p,r.auto,true);else if(m>=r.c)rpay(p,r.c,false)}
+const PLW={low:[5,2.5,1.5,1.1,.9,.7,.5,.7,.9,1.1,1.5,2.5,5],med:[20,8,3,1.5,.8,.5,.3,.5,.8,1.5,3,8,20],high:[100,25,6,2,.5,.2,.1,.2,.5,2,6,25,100]};
+const BIN=[1,12,66,220,495,792,924,792,495,220,66,12,1].map(x=>x/4096);
+const PM={};for(const k in PLW){const ev=PLW[k].reduce((a,w,i)=>a+w*BIN[i],0),sc=.97/ev;PM[k]=PLW[k].map(w=>Math.round(w*sc*100)/100)}
+const CI=[[.2,'🪨',.42],[.5,'🥉',.33],[1,'🎟',.15],[2,'🥈',.07],[5,'🥇',.02],[20,'💎',.0075],[100,'👑',.0025]];
+const CSC=.96/CI.reduce((a,i)=>a+i[0]*i[2],0);
+const CASE=CI.map(i=>({x:Math.round(i[0]*CSC*100)/100,e:i[1],w:i[2]}));
+const bjv=c=>c===0?11:c<9?c+1:10;
+function bjt(h){let t=0,a=0;for(const c of h){t+=bjv(c[0]);if(c[0]===0)a++}while(t>21&&a){t-=10;a--}return t}
+const bjc=()=>[Math.floor(rnd()*13),Math.floor(rnd()*4)];
+function bjend(p,res){const b=p.bj,k={bj:2.5,win:2,push:1,lose:0}[res],payout=r2(b.bet*k);p.balance=r2(p.balance+payout);
+  p.blast={bet:b.bet,pl:b.pl,de:b.de,plT:bjt(b.pl),deT:bjt(b.de),res,payout};
+  feedAdd(p,{bet:b.bet,game:'🃏 Блэкджек',won:payout>=b.bet,win:payout});p.bj=null;save()}
+function bdealer(p){const b=p.bj;while(bjt(b.de)<17)b.de.push(bjc());const pt=bjt(b.pl),dt=bjt(b.de);bjend(p,dt>21||pt>dt?'win':pt===dt?'push':'lose')}
+const LAD={doors:{q:2/3,max:10,n:'🚪 Особняк'},cow:{q:.8,max:12,n:'🐄 Коровка'}};
+const lm=(k,s)=>r2(.97/Math.pow(LAD[k].q,s));
+function lend(p,won,trap){const l=p.lad,payout=won?r2(l.bet*lm(l.kind,l.step)):0;p.balance=r2(p.balance+payout);
+  p.llast={kind:l.kind,bet:l.bet,step:l.step,won,payout,trap};feedAdd(p,{bet:l.bet,game:LAD[l.kind].n+' x'+lm(l.kind,l.step),won,win:payout});p.lad=null;save()}
+function extra(p){const o={plm:PM,cases:CASE};
+  if(p.rocket)o.rocket={bet:p.rocket.bet,auto:p.rocket.auto,el:Date.now()-p.rocket.t0};
+  o.rlast=p.rlast||null;
+  if(p.bj){const b=p.bj;o.bj={bet:b.bet,pl:b.pl,de:[b.de[0]],plT:bjt(b.pl),dbl:b.pl.length===2&&p.balance>=b.bet}}
+  o.blast=p.blast||null;
+  if(p.lad){const l=p.lad,L=LAD[l.kind];o.lad={kind:l.kind,bet:l.bet,step:l.step,max:L.max,mult:lm(l.kind,l.step),next:lm(l.kind,l.step+1)}}
+  o.llast=p.llast||null;return o}
 function api(name,b){
   const t=b.token;
   if(name==='join'){
@@ -67,6 +100,42 @@ function api(name,b){
     p.used.push(code);p.balance=r2(p.balance+pr.bonus);save();
     return{...snapshot(t),note:'🎁 Промокод активирован: +'+pr.bonus+' ₽'};
   }
+  const chk=()=>{const bet=Math.floor(+b.bet);return !(bet>=1)?'Введите ставку':bet>p.balance?'Недостаточно средств':null};
+  if(name==='rstart'){const e=chk();if(e)return{err:e};if(p.rocket)return{err:'Ракета уже летит'};
+    const bet=Math.floor(+b.bet),L=(p.luck||0)/100;let U=rnd();U=L>=0?U+(1-U)*L*.6:U*(1+L*.6);
+    const c=Math.max(1,Math.floor(97/(1-U))/100);
+    p.balance=r2(p.balance-bet);p.rocket={bet,auto:+b.auto>1?+b.auto:0,c,t0:Date.now()};p.rlast=null;save();return snapshot(t)}
+  if(name==='rcash'){rcheck(p);if(p.rocket)rpay(p,rm(Date.now()-p.rocket.t0),true);return snapshot(t)}
+  if(name==='drop'){const e=chk();if(e)return{err:e};const risk=PM[b.risk]?b.risk:'med',bet=Math.floor(+b.bet);
+    const roll=()=>{const path=Array.from({length:12},()=>rnd()<.5?1:0);return{path,slot:path.reduce((a,x)=>a+x,0)}};
+    let r=roll();const L=(p.luck||0)/100,m0=PM[risk][r.slot];
+    if((L>0&&m0<1&&rnd()<L)||(L<0&&m0>=1&&rnd()<-L))r=roll();
+    const mult=PM[risk][r.slot],payout=r2(bet*mult);p.balance=r2(p.balance-bet+payout);
+    feedAdd(p,{bet,game:'🔻 Plinko x'+mult,won:payout>=bet,win:payout});save();
+    return{...snapshot(t),pl:{path:r.path,slot:r.slot,mult,payout,bet}}}
+  if(name==='copen'){const e=chk();if(e)return{err:e};const bet=Math.floor(+b.bet);
+    const pick=()=>{let u=rnd();for(const i of CASE){if(u<i.w)return i;u-=i.w}return CASE[CASE.length-1]};
+    let it=pick();const L=(p.luck||0)/100;
+    if((L>0&&it.x<1&&rnd()<L)||(L<0&&it.x>=1&&rnd()<-L))it=pick();
+    const payout=r2(bet*it.x);p.balance=r2(p.balance-bet+payout);
+    feedAdd(p,{bet,game:'🎁 Кейс '+it.e+' x'+it.x,won:payout>=bet,win:payout});save();
+    return{...snapshot(t),cs:{x:it.x,e:it.e,payout,bet}}}
+  if(name==='bstart'){const e=chk();if(e)return{err:e};if(p.bj)return{err:'Раздача уже идёт'};
+    const bet=Math.floor(+b.bet);p.balance=r2(p.balance-bet);p.blast=null;
+    p.bj={bet,pl:[bjc(),bjc()],de:[bjc(),bjc()]};const pt=bjt(p.bj.pl),dt=bjt(p.bj.de);
+    if(pt===21||dt===21)bjend(p,pt===21&&dt===21?'push':pt===21?'bj':'lose');else save();return snapshot(t)}
+  if(name==='bhit'||name==='bstand'||name==='bdouble'){if(!p.bj)return{err:'Нет раздачи'};const bj=p.bj;
+    if(name==='bstand')bdealer(p);
+    else if(name==='bhit'){bj.pl.push(bjc());const v=bjt(bj.pl);if(v>21)bjend(p,'lose');else if(v===21)bdealer(p);else save()}
+    else{if(bj.pl.length!==2||p.balance<bj.bet)return{err:'Дубль недоступен'};p.balance=r2(p.balance-bj.bet);bj.bet*=2;bj.pl.push(bjc());
+      if(bjt(bj.pl)>21)bjend(p,'lose');else bdealer(p)}
+    return snapshot(t)}
+  if(name==='lstart'){const e=chk();if(e)return{err:e};if(p.lad)return{err:'Игра уже идёт'};if(!LAD[b.kind])return{err:'?'};
+    const bet=Math.floor(+b.bet);p.balance=r2(p.balance-bet);p.lad={kind:b.kind,bet,step:0};p.llast=null;save();return snapshot(t)}
+  if(name==='lstep'){if(!p.lad)return{err:'Нет игры'};const L=LAD[p.lad.kind],q=(()=>{const Lk=(p.luck||0)/100;return Lk>=0?L.q+(1-L.q)*Lk:L.q*(1+Lk)})();
+    if(rnd()<q){p.lad.step++;if(p.lad.step>=L.max)lend(p,true);else save()}else lend(p,false,Math.floor(+b.i)||0);
+    return snapshot(t)}
+  if(name==='lcash'){if(p.lad&&p.lad.step>0)lend(p,true);return snapshot(t)}
   if(name==='upgrade'){
     if(p.game)return{err:'Сначала закончите игру'};
     const bet=Math.floor(+b.bet),x=+b.x;
