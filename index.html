@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><title>Мины</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#10151f;--card:#1a2232;--tx:#e8edf7;--mut:#8b97b0;--ac:#2fd27a;--bad:#ff5a5f;--cell:#27324a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px system-ui,sans-serif}
+.w{max-width:480px;margin:0 auto;padding:14px}.card{background:var(--card);border-radius:14px;padding:14px;margin-bottom:12px;animation:fade .4s}
+h1{font-size:22px;margin:4px 0 12px}h2{font-size:16px;margin:0 0 8px}
+input,select,button{font:inherit;border-radius:10px;border:1px solid var(--cell);background:var(--bg);color:var(--tx);padding:10px}
+button{cursor:pointer;background:var(--ac);color:#04210f;border:0;font-weight:700;transition:transform .12s,filter .12s}
+button:active:not(:disabled){transform:scale(.94)}button:hover:not(:disabled){filter:brightness(1.1)}
+button.s{background:var(--cell);color:var(--tx)}button.on{outline:2px solid var(--ac)}button:disabled{opacity:.45;cursor:default}
+.row{display:flex;gap:8px;align-items:center;margin-bottom:8px}.row>*{flex:1;min-width:0}
+.bal{font-size:26px;font-weight:800;color:var(--ac)}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.c{aspect-ratio:1;font-size:26px;background:var(--cell);color:var(--tx);padding:0}
+.c.ok{background:#1d6b45;animation:pop .35s}.c.bm{background:var(--bad);animation:boom .45s both}
+.mut{color:var(--mut);font-size:13px}.msg{min-height:22px;font-weight:700;margin:6px 0}
+table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 2px;border-top:1px solid var(--cell)}td button{padding:6px 8px;font-size:12px;margin-left:3px}
+.top{display:flex;justify-content:space-between}.top a{color:var(--mut);font-size:13px;cursor:pointer}
+.fg{animation:fg .9s}.fr{animation:fr .9s}.pl{animation:pulse .35s}.sh{animation:shake .45s}
+#wwrap{position:relative;width:220px;height:230px;margin:6px auto}
+#ptr{position:absolute;top:0;left:50%;transform:translateX(-50%);font-size:24px;z-index:3;color:var(--tx)}
+#wheel{position:absolute;top:20px;left:0;width:220px;height:220px;border-radius:50%;transition:transform 3.2s cubic-bezier(.12,.7,.1,1)}
+#wheel::after{content:'';position:absolute;inset:26px;border-radius:50%;background:var(--card)}
+#wc{position:absolute;top:20px;left:0;width:220px;height:220px;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:2;font-size:30px;font-weight:800}
+#wc small{font-size:13px;color:var(--mut);font-weight:400}
+@keyframes fade{from{opacity:0;transform:translateY(8px)}}
+@keyframes pop{0%{transform:scale(.3);opacity:0}60%{transform:scale(1.15)}100%{transform:scale(1);opacity:1}}
+@keyframes boom{0%{transform:scale(.2)}50%{transform:scale(1.3) rotate(-8deg)}100%{transform:scale(1)}}
+@keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-7px)}40%{transform:translateX(7px)}60%{transform:translateX(-5px)}80%{transform:translateX(5px)}}
+@keyframes pulse{40%{transform:scale(1.2)}}
+@keyframes fg{0%{color:#c6ffde;text-shadow:0 0 18px #2fd27a}}
+@keyframes fr{0%{color:#ffc0c2;text-shadow:0 0 18px #ff5a5f}}
+</style></head><body><div class="w"><h1>💣 Мины</h1>
+<div id="login" class="card"><h2>Вход</h2>
+<div class="row"><input id="nick" placeholder="Ваш ник" maxlength="20"></div>
+<div class="row"><button id="go">Играть (10 000 ₽)</button></div>
+<div class="mut" style="margin:8px 0">Админ:</div>
+<div class="row"><input id="al" placeholder="Логин"><input id="ap" type="password" placeholder="Пароль"></div>
+<div class="row"><button class="s" id="ago">Войти как админ</button></div>
+<div class="msg" id="lm"></div><div class="mut">Виртуальные рубли, без реальных денег.</div></div>
+<div id="app" hidden>
+<div class="card"><div class="top"><span id="who" class="mut"></span><a id="out">выйти</a></div><div class="bal" id="bal"></div></div>
+<div class="row" id="tabs"><button id="tb1">💣 Мины</button><button id="tb2" class="s">⚡ Апгрейдер</button></div>
+<div class="card" id="t1"><div class="row"><input id="bet" type="number" min="1" value="100"><select id="mn"></select></div>
+<div class="row"><button id="start">Начать игру</button><button id="cash" class="s" disabled>Забрать</button></div>
+<div class="bal" id="mx" style="text-align:center"></div><div class="msg" id="msg"></div><div class="grid" id="grid"></div><div class="mut" id="info" style="margin-top:8px"></div></div>
+<div class="card" id="t2" hidden><h2>⚡ Апгрейдер</h2>
+<div class="row"><input id="ubet" type="number" min="1" value="100"></div>
+<div class="row" id="xs"></div>
+<div id="wwrap"><div id="ptr">▼</div><div id="wheel"></div><div id="wc"><span id="wx">x2</span><small id="wch"></small></div></div>
+<div class="row"><button id="spin">Крутить</button></div><div class="msg" id="um" style="text-align:center"></div></div>
+<div class="card" id="promo"><h2>🎁 Промокод</h2><div class="row"><input id="pc" placeholder="Введите промокод"><button id="pb">Применить</button></div><div class="msg" id="pm"></div></div>
+<div class="card"><h2>🏆 Игроки</h2><table id="top"></table></div>
+<div class="card"><h2>📜 Последние игры</h2><table id="feed"></table><div class="mut" id="fe">Пока пусто</div></div>
+<div class="card" id="adm" hidden><h2>🛠 Админ-панель</h2>
+<div class="row"><input id="amt" type="number" value="500"><span class="mut">сумма для +/−</span></div>
+<div class="row"><input id="nc" placeholder="Новый промокод"><input id="na" type="number" placeholder="Сумма"><button class="s" id="nb">Создать</button></div>
+<div class="mut" style="margin-bottom:6px">Удача −50…+50 (плюс — реже мины и чаще выигрыш в апгрейдере)</div><table id="at"></table></div>
+</div></div>
+<script>
+const $=id=>document.getElementById(id),fmt=n=>Math.round(n*100)/100;
+const mult=(k,m)=>{let x=.97;for(let i=0;i<k;i++)x*=(25-i)/(25-m-i);return x};
+let token=localStorage.getItem('mt')||'',S=null,busy=false,spinning=false,shown=Array(25).fill(''),shownBal=null,ux=2,ang=0,tab=1,lastKey='',lastMx='';
+function api(n,b={}){const body={token,...b};if(window.OFFLINE_API)return Promise.resolve(window.OFFLINE_API(n,body));
+ return fetch('/api/'+n,{method:'POST',body:JSON.stringify(body)}).then(r=>r.json())}
+const sel=$('mn');for(let i=1;i<=24;i++){const o=document.createElement('option');o.value=i;o.textContent=i+' мин';if(i==3)o.selected=true;sel.appendChild(o)}
+const grid=$('grid');for(let i=0;i<25;i++){const b=document.createElement('button');b.className='c';b.onclick=()=>act('pick',{i});grid.appendChild(b)}
+[1.5,2,3,5,10].forEach(x=>{const b=document.createElement('button');b.className='s';b.textContent='x'+x;b.onclick=()=>pickX(x);b.id='x'+x;$('xs').appendChild(b)});
+function pickX(x){ux=x;[1.5,2,3,5,10].forEach(v=>$('x'+v).classList.toggle('on',v===x));const ch=.97/x;
+ $('wheel').style.background='conic-gradient(var(--ac) 0 '+ch*360+'deg,var(--bad) 0)';$('wx').textContent='x'+x;$('wch').textContent='шанс '+(ch*100).toFixed(1)+'%'}
+pickX(2);
+$('nick').value=localStorage.getItem('mn')||'';
+$('go').onclick=async()=>{const n=$('nick').value.trim();const r=await api('join',{name:n,token:localStorage.getItem('mt')||''});
+ if(r.err)return $('lm').textContent=r.err;token=r.token;localStorage.setItem('mt',token);localStorage.setItem('mn',n);enter()};
+$('ago').onclick=async()=>{const r=await api('admin',{login:$('al').value,pass:$('ap').value});
+ if(r.err)return $('lm').textContent=r.err;token=r.token;localStorage.setItem('mt',token);enter()};
+$('out').onclick=()=>{localStorage.removeItem('mt');location.reload()};
+$('start').onclick=()=>act('start',{bet:$('bet').value,mines:$('mn').value});
+$('cash').onclick=()=>act('cash');
+$('tb1').onclick=()=>{tab=1;tabs()};$('tb2').onclick=()=>{tab=2;tabs()};
+function tabs(){$('t1').hidden=tab!==1||!!(S&&S.admin);$('t2').hidden=tab!==2||!!(S&&S.admin);$('tb1').className=tab===1?'':'s';$('tb2').className=tab===2?'':'s'}
+$('pb').onclick=async()=>{const r=await api('promo',{code:$('pc').value});$('pm').textContent=r.err||r.note;$('pm').style.color=r.err?'var(--bad)':'var(--ac)';if(r.players){$('pc').value='';S=r;render()}};
+$('nb').onclick=()=>act('addpromo',{code:$('nc').value,amount:$('na').value});
+$('spin').onclick=async()=>{if(busy||spinning)return;busy=true;const r=await api('upgrade',{bet:$('ubet').value,x:ux});busy=false;
+ if(r.err){$('um').style.color='var(--bad)';return $('um').textContent=r.err}
+ S=r;spinning=true;$('spin').disabled=true;$('um').textContent='';
+ const base=Math.ceil(ang/360)*360+1800;ang=base+((360-r.up.pos*360)%360);$('wheel').style.transform='rotate('+ang+'deg)';
+ setTimeout(()=>{spinning=false;$('spin').disabled=false;const u=r.up;
+  $('um').style.color=u.win?'var(--ac)':'var(--bad)';$('um').textContent=u.win?'✅ x'+u.x+'! +'+fmt(u.payout-u.bet)+' ₽':'❌ Не повезло: −'+u.bet+' ₽';render()},3300)};
+async function act(n,b){if(busy||spinning)return;busy=true;const r=await api(n,b);busy=false;if(r.err&&r.err!=='auth')$('msg').textContent=r.err;if(r.players){S=r;render()}}
+async function enter(){const r=await api('state');if(r.err)return;$('login').hidden=true;$('app').hidden=false;S=r;render();setInterval(poll,1500)}
+async function poll(){if(busy)return;const r=await api('state');if(r.err==='auth'){localStorage.removeItem('mt');location.reload()}else{S=r;render()}}
+function setBal(v){const el=$('bal');if(shownBal===null||S.admin){shownBal=v;el.textContent=S.admin?'Игроков: '+S.players.length:fmt(v)+' ₽';return}
+ if(v===shownBal)return;const from=shownBal;shownBal=v;el.classList.remove('fg','fr');void el.offsetWidth;el.classList.add(v>from?'fg':'fr');
+ const t0=performance.now();(function f(t){const k=Math.min(1,(t-t0)/600);el.textContent=fmt(from+(v-from)*k)+' ₽';if(k<1)requestAnimationFrame(f)})(t0)}
+function setMx(t){const el=$('mx');if(t===lastMx)return;lastMx=t;el.textContent=t;el.classList.remove('pl');void el.offsetWidth;el.classList.add('pl')}
+function cellTxt(c,j,m){c.textContent='💎\nx'+mult(j+1,m).toFixed(2);c.style.whiteSpace='pre-line';c.style.fontSize='13px';c.style.lineHeight='1.2'}
+function render(){
+ if(spinning||!S)return;
+ tabs();$('adm').hidden=!S.admin;$('promo').hidden=!!S.admin;$('tabs').hidden=!!S.admin;
+ const t=$('top');t.textContent='';[...S.players].sort((a,b)=>b.balance-a.balance).forEach((p,i)=>{const r=t.insertRow();
+  r.insertCell().textContent=(i+1)+'. '+p.name+(p.playing?' 🎮 играет ('+p.curBet+' ₽)':'');const c=r.insertCell();c.textContent=fmt(p.balance)+' ₽';c.style.textAlign='right'});
+ const f=$('feed');f.textContent='';$('fe').hidden=S.feed.length>0;
+ S.feed.forEach(g=>{const r=f.insertRow();r.insertCell().textContent=g.name+' · '+g.bet+' ₽ · '+(g.up?'⚡ x'+g.up:g.m+'💣');
+  const d=r.insertCell();d.style.textAlign='right';d.style.fontWeight='700';
+  d.textContent=g.won?'✅ +'+fmt(g.win-g.bet)+' ₽ (выплата '+fmt(g.win)+')':'❌ −'+g.bet+' ₽';d.style.color=g.won?'var(--ac)':'var(--bad)'});
+ if(S.admin){$('who').textContent='Администратор';setBal(0);return renderAdmin()}
+ const me=S.me;$('who').textContent='Игрок: '+me.name;setBal(me.balance);
+ const g=me.game,l=me.last,cs=grid.children;
+ const key=l?l.mines.join(',')+'|'+l.open.length+l.won:'';
+ if(key!==lastKey){lastKey=key;if(l&&!l.won){grid.classList.remove('sh');void grid.offsetWidth;grid.classList.add('sh')}}
+ for(let i=0;i<25;i++){const c=cs[i];let st='';
+  if(g&&g.open.includes(i))st='d'+g.open.indexOf(i)+'/'+g.m;
+  else if(!g&&l){if(l.open.includes(i))st='d'+l.open.indexOf(i)+'/'+l.m;else if(l.mines.includes(i))st='m'+l.mines.indexOf(i)}
+  c.disabled=!g||st[0]==='d';
+  if(shown[i]===st)continue;shown[i]=st;c.className='c';c.style.cssText='';c.textContent='';
+  if(st[0]==='d'){const [j,m]=st.slice(1).split('/');cellTxt(c,+j,+m);c.classList.add('ok')}
+  else if(st[0]==='m'){c.textContent='💣';c.classList.add('bm');c.style.animationDelay=(st==='m0'?0:.15+.06*st.slice(1))+'s'}}
+ $('start').disabled=!!g;$('bet').disabled=!!g;$('mn').disabled=!!g;$('cash').disabled=!(g&&g.open.length);
+ if(g){setMx('x'+g.mult.toFixed(2));$('msg').textContent='Выигрыш сейчас: '+g.cur+' ₽';$('info').textContent='Сейчас x'+g.mult.toFixed(2)+' · следующая x'+g.next.toFixed(2)}
+ else if(l){setMx(l.won?'x'+mult(l.open.length,l.m).toFixed(2):'x0.00');$('msg').textContent=l.won?'✅ Вы забрали '+fmt(l.payout)+' ₽ (+'+fmt(l.payout-l.bet)+')':'💥 Мина! Потеряно '+l.bet+' ₽';$('info').textContent=''}
+}
+function renderAdmin(){const t=$('at');t.textContent='';const amt=()=>Math.abs(+$('amt').value)||0;
+ S.players.forEach(p=>{const r=t.insertRow();r.insertCell().textContent=p.name+' · '+fmt(p.balance)+' ₽';const c=r.insertCell();c.style.textAlign='right';c.style.whiteSpace='nowrap';
+  const mk=(x,fn)=>{const b=document.createElement('button');b.textContent=x;b.className='s';b.onclick=()=>act(fn[0],fn[1]);c.appendChild(b)};
+  mk('+',['adjust',{id:p.id,delta:amt()}]);mk('−',['adjust',{id:p.id,delta:-amt()}]);
+  mk('🍀'+p.luck+' ▲',['luck',{id:p.id,luck:p.luck+10}]);mk('▼',['luck',{id:p.id,luck:p.luck-10}]);mk('✕',['delete',{id:p.id}])})}
+if(token)enter();
+</script></body></html>
